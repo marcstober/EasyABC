@@ -112,6 +112,7 @@ class SvgPage(object):
         self.selected_indices = set()
         self.scale = 1.0
         self.index = -1
+        self.footer = ''
         children = []
         if svg is not None:
             # 1.3.6.2 [JWdJ] 2015-02-14 width and height in inches is useless, use viewbox instead
@@ -427,6 +428,15 @@ class SvgRenderer(object):
         gc.PushState()
         gc.Scale(self.zoom, self.zoom)
         self.draw_svg_element(page, gc, page.root_group, False, page.base_color, {})
+        gc.PopState()
+
+        gc.PushState()
+        dpi = gc.GetDPI()
+        amt = dpi[1] / 10
+        font = wx.Font(amt * 10, wx.ROMAN, wx.NORMAL, wx.NORMAL) 
+        gcFont = gc.CreateFont(font)
+        gc.SetFont(gcFont) 
+        gc.DrawText(page.footer, amt, self.buffer.Height - 400)  
         gc.PopState()
 
         # in order to reveal all the sensitive areas in the music pane,

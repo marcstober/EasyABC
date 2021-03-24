@@ -1572,6 +1572,8 @@ class MusicPrintout(wx.Printout):
         try:
             page = renderer.svg_to_page(svg)
 
+            page.footer = self.footer
+
             width = page.svg_width
             height = page.svg_height
 
@@ -4370,12 +4372,15 @@ class MainFrame(wx.Frame):
         abc = u''
         header = None
         title = None
+        xnum = None
         for tune in tunes:
             abc += tune.abc
             if header is None:
                 header = tune.header
             if title is None:
                 title = tune.title
+            # TODO: what if >1 tune selected? what if xnums not unique?
+            xnum = tune.xnum  
         fullabc = header + abc
         if '%%landscape 1' in fullabc or '%%landscape true' in fullabc:
             self.printData.SetOrientation(wx.LANDSCAPE)
@@ -4392,6 +4397,7 @@ class MainFrame(wx.Frame):
         if svg_files:
             pdd = wx.PrintDialogData(self.printData)
             printout = MusicPrintout(svg_files, zoom=10.0, title=title, can_draw_sharps_and_flats=self.settings['can_draw_sharps_and_flats'])
+            printout.footer = '{0} #{1} {2}'.format(self.document_name, xnum, datetime.now().strftime("%x %X"))
             if only_preview:
                 printout_for_preview = MusicPrintout(svg_files, zoom=1.0, title=title, painted_on_screen=True, can_draw_sharps_and_flats=self.settings['can_draw_sharps_and_flats'])
                 self.preview = wx.PrintPreview(printout_for_preview, printout, pdd)
