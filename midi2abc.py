@@ -210,6 +210,8 @@ def fix_lengths(notes):
                 break
 
 
+
+
 def midi_to_abc(filename=None, notes=None, key=None, metre=Fraction(3, 4), default_len=Fraction(1, 16), bars_per_line=4, title='', source='', no_triplets=False, no_broken_rythms=False, slur_8th_pairs=False, slur_16th_pairs=False, slur_triplets=True, no_beam_breaks=False, index='1', anacrusis_notes=0):
     global num_quarter_notes_per_bar
     num_quarter_notes_per_bar = metre * 4  # int(metre * 4)
@@ -370,6 +372,168 @@ def midi_to_abc(filename=None, notes=None, key=None, metre=Fraction(3, 4), defau
     lines = output.getvalue().split('\n')
     lines = [l.lstrip() for l in lines]
     return u'\n'.join(lines)
+
+def mlsxmidi_to_abc(filename=None, notes=None, key=None, metre=Fraction(3, 4), default_len=Fraction(1, 4), bars_per_line=4, title='', source='', no_triplets=False, no_broken_rythms=False, slur_8th_pairs=False, slur_16th_pairs=False, slur_triplets=True, no_beam_breaks=False, index='1', anacrusis_notes=0):
+    global num_quarter_notes_per_bar
+    num_quarter_notes_per_bar = metre * 4  # int(metre * 4)
+
+    if filename and not notes:
+        # read midi notes
+        handler1 = MidiHandler(0, 15)  # channels 0-15
+        # handler1 = MidiHandler(0, 0)  # channels 0-15
+        MidiInFile(handler1, filename).read()
+        notes = handler1.notes
+    elif not filename and not notes:
+        raise Exception(
+            'midi_to_abc needs to be passed either a filename or a notes argument')
+
+    # sequence of Note(start, end, note)
+    notes = sorted(notes, key=lambda n: n.start)
+    fix_lengths(notes)
+
+    # determine key and accidentals
+    if not key:
+        key = get_best_key_for_midi_notes([note.note for note in notes])
+    key_accidentals = get_accidentals_for_key(key)
+    cur_accidentals = key_accidentals[:]
+
+    output = StringIO()
+    output.write(u'X:%s\n' % index)
+    if source:
+        output.write(u'S:%s\n' % source)
+    if title:
+        output.write(u'T:%s\n' % title)
+    output.write(u'M:%s\n' % metre)
+    output.write(u'L:%s\n' % default_len)
+    output.write(u'K:%s\n' % key.capitalize())
+
+    # initialize variables used in loop
+    last_note_start = -1.0
+    bow_started = False
+    broken_rythm_factor = Fraction(1, 1)
+    num_notes = len(notes)
+    bar_num = -1
+
+    if anacrusis_notes:
+        time_shift = 4 * float(metre) - notes[anacrusis_notes].start
+        # print notes[0].start, notes[1].start, notes[2].start
+        # print 'shift', time_shift
+        for n in notes:
+            n.start += time_shift
+            n.end += time_shift
+
+    # don't count the first bar if it's an upbeat (to get equal number of bars on each line)
+    inside_upbeat = (notes and bar_residue(
+        notes[0].start) > 1.0) or anacrusis_notes
+
+    while notes:
+        # if current note is in a different bar than the last one, emit '|'
+        if bar(notes[0].start) > bar(last_note_start):
+            if len(notes) != num_notes:
+                # output.write(u' |')
+                cur_accidentals = key_accidentals[:]
+            if not inside_upbeat:
+                bar_num += 1
+            inside_upbeat = False
+            if bar_num % bars_per_line == 0 and bar_num > 0:
+                output.write(u'\n')
+
+        # if we have advanced the length of a quarter note, emit space (for note grouping)
+        br = bar_residue(notes[0].start)
+        if is_at_even(notes[0].start, Fraction(1, 4)) and not no_beam_breaks:
+            output.write(u' ')
+
+        # # check if next three notes can be interpreted as a triplet
+        # if is_triplet(notes) and not no_triplets:
+        #     length = time_to_note_length(notes[2].end - notes[0].start)
+        #     _notes = [n.note for n in notes[:3]]
+
+        #     # convert notes to string representation
+        #     s = u'(3' + ''.join([note_to_string(n.note, n.length * 2,
+        #                                         default_len, key_accidentals, cur_accidentals) for n in notes[:3]])
+        #     if slur_triplets:
+        #         s = u'(' + s + ')'
+        #     output.write(s)
+
+        #     last_note_start = notes[0].start
+        #     notes = notes[3:]
+
+        # # else handle notes one by one or as a chord
+        # else:
+        is_four_16th_notes = len(
+            [n for n in notes[0:4] if n.length == Fraction(1, 16)]) == 4
+        # either two eights or two eights with broken rythm
+        is_two_8th_notes = (len([n for n in notes[0:2] if n.length == Fraction(1, 8)]) == 2 or
+                            len(notes) >= 2 and (notes[0].length, notes[1].length) in [(Fraction(3, 16), Fraction(1, 16)),
+                                                                                        (Fraction(1, 16), Fraction(3, 16))])
+
+        note = notes.pop(0)
+        last_note_start = note.start
+
+        # build a chord from notes near each other in time (will result in just one element in the non-chord case)
+        chord_notes = [note.note]
+        while notes and abs(notes[0].start - note.start) < 1.0 / 50:
+            chord_notes.append(notes.pop(0).note)
+
+        # let the duration of the first note determine the chord's duration (for simplicity)
+        length = Fraction(1, 4)
+
+        # if the current note is the first of four 16th notes then add a bow on the two first notes
+        bow_started_here = False
+        if notes and abs(br - int(br)) < 1.0 / 20 and not bow_started and is_four_16th_notes and slur_16th_pairs:
+            bow_started_here = True
+            bow_started = True
+            output.write(u'(')
+        elif notes and abs(br - int(br)) < 1.0 / 20 and not bow_started and is_two_8th_notes and slur_8th_pairs and br < 2.0:
+            bow_started_here = True
+            bow_started = True
+            output.write(u'(')
+
+        # check if it's possible to use a broken rytm (< or >) between the current and next note/chord
+        broken_rythm_symbol = ''
+        if not no_broken_rythms:
+            # a broken rythm was activated at the previous note
+            if broken_rythm_factor != Fraction(1, 1):
+                length = length * broken_rythm_factor
+                broken_rythm_factor = Fraction(1, 1)
+            elif notes and is_at_even(last_note_start, Fraction(1, 8)) and bar(last_note_start) == bar(notes[0].start):
+                # use > between this and next note
+                if notes[0].length == length / 3:
+                    broken_rythm_symbol = '>'
+                    length = length * Fraction(2, 3)
+                    broken_rythm_factor = Fraction(2, 1)
+                # use < between this and next note
+                if notes[0].length == length * 3:
+                    broken_rythm_symbol = '<'
+                    length = length * Fraction(2, 1)
+                    broken_rythm_factor = Fraction(2, 3)
+
+        # convert notes to string representation and output
+        s = u''.join([note_to_string(n, length, default_len,
+                                        key_accidentals, cur_accidentals) for n in chord_notes])
+        if len(chord_notes) > 1:
+            s = u'[' + s + ']'  # wrap chord
+        output.write(s)
+
+        # output broken rythm symbol if set
+        if broken_rythm_symbol:
+            output.write(unicode(broken_rythm_symbol))
+
+        # if a bow was previously started end it here
+        if bow_started and not bow_started_here:
+            output.write(u')')
+            bow_started = False
+
+        # print 'note', note.start, length, chord_notes, '%.2f' % last_note_start, bar(last_note_start), '%.2f' % bar_residue(last_note_start)#, note.note
+
+    output.write(u' |')
+    output.write(u'\n')
+
+    # left strip lines
+    lines = output.getvalue().split('\n')
+    lines = [l.lstrip() for l in lines]
+    return u'\n'.join(lines)
+
 
 
 def main(argv):
