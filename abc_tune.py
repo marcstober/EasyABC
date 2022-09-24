@@ -199,6 +199,9 @@ class AbcTune(object):
             m = meter_re.match(line)
             if m:
                 metre = match_to_meter(m, metre)
+            # HACK to support free meter. TODO: any line beginning "M:" is meter, don't do it all in regex
+            elif line == 'M:none':
+                metre = None
 
             for m in inline_meter_re.finditer(line):
                 metre = match_to_meter(m, metre)

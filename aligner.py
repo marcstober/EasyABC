@@ -83,7 +83,7 @@ def get_bar_length(abc, default_length, metre):
                 elif tuplet_notes in [2, 4, 8]:
                     tuplet_time = 3
                 else: #elif tuplet_notes in [5, 7, 9]:
-                    if metre.numerator % 3 == 0:
+                    if metre and metre.numerator % 3 == 0: # MLS free meter hack
                         tuplet_time = 3 # for compound meter 6/8, 9/8, 12/8, etc
                     else:
                         tuplet_time = 2
