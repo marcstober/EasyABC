@@ -1,0 +1,8 @@
+numpy==1.23.3
+Pillow==9.2.0
+pyparsing==3.0.9
+PyPDF2==2.12.1
+pywin32==304
+six==1.16.0
+typing_extensions==4.6.1
+wxPython==4.2.0
