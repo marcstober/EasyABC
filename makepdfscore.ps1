@@ -9,7 +9,7 @@ $path2 = Resolve-Path $Path | Get-Item
 
 $pspath = $path2.DirectoryName + '\' + $path2.BaseName + '.ps'
 
-& 'C:\Program Files (x86)\EasyABC\bin\abcm2ps.exe' $path2  -O = -x -1 -N 2
+& 'C:\Program Files (x86)\EasyABC\bin\abcm2ps.exe' $path2  -O $pspath -x -1 -N 2
 
 Write-Output 'hi'
 Write-Output $pspath
