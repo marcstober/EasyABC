@@ -837,7 +837,9 @@ class SvgRenderer(object):
                 font_face = svg_font_family # 1.3.6.4 [JWDJ] if font family is not known then assume it is a font face
 
             ##print repr(text), font_face, attr.get('font-size'), attr.get('font-weight')
-            wxfont = wx.Font(font_size, font_family, font_style, weight, False, font_face, wx.FONTENCODING_DEFAULT)
+            # [MLS] 2026-05-15 cast font size to int to prevent TypeError in wx 4+ (tested with 4.2.5)
+            wxfont = wx.Font(int(round(font_size)), font_family, font_style, weight, False, font_face, wx.FONTENCODING_DEFAULT)
+            # TODO: is it still necessary to support wx versions < 3.0? 
             if wx.VERSION >= (3, 0) or '__WXMSW__' in wx.PlatformInfo:
                 wxfont.SetPixelSize(wx.Size(0, font_size))
                 y += 0.5
